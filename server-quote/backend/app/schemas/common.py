@@ -120,6 +120,51 @@ class QuoteOut(BaseModel):
     updated_at: datetime
 
 
+class QuoteListItem(BaseModel):
+    id: uuid.UUID
+    quote_no: str
+    customer_name: str
+    customer_project: Optional[str]
+    status: str
+    grand_total: Optional[Decimal] = None
+    valid_until: Optional[datetime] = None
+    approval_required: Optional[bool] = None
+    pdf_locked: Optional[bool] = None
+    created_at: datetime
+
+
+class QuoteListOut(BaseModel):
+    items: list[QuoteListItem]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+
+
+class QuoteDetailOut(QuoteOut):
+    line_item_count: int = 0
+    grand_total: Optional[Decimal] = None
+    valid_until: Optional[datetime] = None
+    approval_required: Optional[bool] = None
+    pdf_locked: Optional[bool] = None
+
+
+class UserCreate(BaseModel):
+    email: str
+    password: str
+    role: str = "sales"
+    tenant_id: uuid.UUID
+
+
+class UserOut(BaseModel):
+    model_config = {"from_attributes": True}
+    id: uuid.UUID
+    email: str
+    role: str
+    tenant_id: uuid.UUID
+    is_active: bool
+
+
 # ---------------------------------------------------------------------------
 # Validation request/response
 # ---------------------------------------------------------------------------

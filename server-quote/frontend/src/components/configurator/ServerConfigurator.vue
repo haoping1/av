@@ -357,6 +357,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useConfiguratorStore } from '@/stores/configurator'
 import { useComponentSearch } from '@/composables/useComponentSearch'
 import { useValidation } from '@/composables/useApi'
@@ -476,14 +477,19 @@ async function handleSubmit() {
 }
 
 function handleExportPdf() {
-  // Opens the PDF export endpoint in a new tab
-  const quoteId = '' // Would be set after submit
-  window.open(`/api/v1/quotes/${quoteId}/pdf`, '_blank')
+  if (!store.lastQuoteId) {
+    ElMessage.warning('请先生成报价单')
+    return
+  }
+  window.open(`/api/v1/quotes/${store.lastQuoteId}/export/pdf`, '_blank')
 }
 
 function handleExportExcel() {
-  // Excel export — placeholder
-  window.open('/api/v1/quotes/export/excel', '_blank')
+  if (!store.lastQuoteId) {
+    ElMessage.warning('请先生成报价单')
+    return
+  }
+  window.open(`/api/v1/quotes/${store.lastQuoteId}/export/excel`, '_blank')
 }
 </script>
 

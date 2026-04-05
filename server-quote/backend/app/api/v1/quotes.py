@@ -12,10 +12,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Header, status
-from sqlalchemy import select, func
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
+from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -25,7 +25,7 @@ from app.models.base_platform import BasePlatform
 from app.models.component import Component
 from app.models.inventory import Inventory, PriceRule, ChannelType
 from app.models.quote import Quote, QuoteLineItem as QuoteLineItemModel, QuoteSnapshot, QuoteStatus
-from app.schemas.common import QuoteCreate, QuoteOut
+from app.schemas.common import QuoteCreate, QuoteOut, QuoteListItem, QuoteListOut, QuoteDetailOut
 from app.schemas.quote_snapshot import (
     QuoteSnapshotSchema, QuoteMeta, QuoteCustomer, QuotePlatform,
     QuoteLineItem as SnapshotLineItem, FinancialsSchema, ValidationReportSchema,
@@ -60,6 +60,75 @@ async def _next_quote_number(db: AsyncSession) -> str:
     )
     count = result.scalar_one()
     return f"{prefix}-{count + 1:05d}"
+
+
+@router.get("", response_model=QuoteListOut)
+async def list_quotes(
+    db: DB,
+    tenant_id: uuid.UUID = Depends(get_tenant_id),
+    quote_status: Optional[str] = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+):
+    """List quotes for the current tenant with pagination and optional status filter."""
+    # Subquery: latest snapshot per quote
+    latest_snap_sq = (
+        select(
+            QuoteSnapshot.quote_id,
+            func.max(QuoteSnapshot.created_at).label("max_created_at"),
+        )
+        .group_by(QuoteSnapshot.quote_id)
+        .subquery()
+    )
+
+    base_stmt = (
+        select(Quote, QuoteSnapshot)
+        .outerjoin(latest_snap_sq, Quote.id == latest_snap_sq.c.quote_id)
+        .outerjoin(
+            QuoteSnapshot,
+            and_(
+                QuoteSnapshot.quote_id == latest_snap_sq.c.quote_id,
+                QuoteSnapshot.created_at == latest_snap_sq.c.max_created_at,
+            ),
+        )
+        .where(Quote.tenant_id == tenant_id)
+    )
+
+    if quote_status:
+        try:
+            base_stmt = base_stmt.where(Quote.status == QuoteStatus(quote_status))
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"无效的状态值: {quote_status}")
+
+    # Count total
+    count_stmt = select(func.count()).select_from(base_stmt.subquery())
+    total_result = await db.execute(count_stmt)
+    total = total_result.scalar_one()
+
+    # Fetch paginated
+    stmt = (
+        base_stmt.order_by(Quote.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    rows = await db.execute(stmt)
+    items = []
+    for quote, snapshot in rows:
+        items.append(QuoteListItem(
+            id=quote.id,
+            quote_no=quote.quote_no,
+            customer_name=quote.customer_name,
+            customer_project=quote.customer_project,
+            status=quote.status.value,
+            grand_total=snapshot.total_price if snapshot else None,
+            valid_until=snapshot.valid_until if snapshot else None,
+            approval_required=snapshot.approval_required if snapshot else None,
+            pdf_locked=snapshot.pdf_locked if snapshot else None,
+            created_at=quote.created_at,
+        ))
+
+    pages = max(1, (total + page_size - 1) // page_size)
+    return QuoteListOut(items=items, total=total, page=page, page_size=page_size, pages=pages)
 
 
 @router.post("", response_model=QuoteOut, status_code=status.HTTP_201_CREATED)
@@ -103,12 +172,44 @@ async def create_quote(
     return quote
 
 
-@router.get("/{quote_id}", response_model=QuoteOut)
+@router.get("/{quote_id}", response_model=QuoteDetailOut)
 async def get_quote(quote_id: uuid.UUID, db: DB):
     quote = await db.get(Quote, quote_id)
     if not quote:
         raise HTTPException(status_code=404, detail="报价单不存在")
-    return quote
+
+    # Fetch latest snapshot
+    snap_result = await db.execute(
+        select(QuoteSnapshot)
+        .where(QuoteSnapshot.quote_id == quote_id)
+        .order_by(QuoteSnapshot.created_at.desc())
+        .limit(1)
+    )
+    snapshot = snap_result.scalar_one_or_none()
+
+    # Count line items
+    count_result = await db.execute(
+        select(func.count(QuoteLineItemModel.id))
+        .where(QuoteLineItemModel.quote_id == quote_id)
+    )
+    line_item_count = count_result.scalar_one()
+
+    return QuoteDetailOut(
+        id=quote.id,
+        quote_no=quote.quote_no,
+        customer_name=quote.customer_name,
+        customer_contact=quote.customer_contact,
+        customer_project=quote.customer_project,
+        platform_id=quote.platform_id,
+        status=quote.status.value,
+        created_at=quote.created_at,
+        updated_at=quote.updated_at,
+        line_item_count=line_item_count,
+        grand_total=snapshot.total_price if snapshot else None,
+        valid_until=snapshot.valid_until if snapshot else None,
+        approval_required=snapshot.approval_required if snapshot else None,
+        pdf_locked=snapshot.pdf_locked if snapshot else None,
+    )
 
 
 @router.post("/{quote_id}/submit", status_code=status.HTTP_201_CREATED)

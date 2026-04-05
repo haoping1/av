@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>报价单 {{ quote_no }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 18mm 16mm;
+    @bottom-right {
+      content: "第 " counter(page) " / " counter(pages) " 页";
+      font-size: 9pt;
+      color: #999;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 10pt; color: #303133; line-height: 1.5; }
+
+  /* ---- Header ---- */
+  .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 12px; border-bottom: 2px solid #409eff; margin-bottom: 16px; }
+  .company-name { font-size: 16pt; font-weight: 700; color: #303133; }
+  .doc-title { font-size: 14pt; font-weight: 700; color: #409eff; text-align: right; }
+  .doc-meta { font-size: 9pt; color: #606266; text-align: right; margin-top: 4px; }
+
+  /* ---- Customer & Platform ---- */
+  .info-grid { display: flex; gap: 16px; margin-bottom: 16px; }
+  .info-block { flex: 1; background: #f8f9fa; border-radius: 6px; padding: 10px 14px; }
+  .info-block h3 { font-size: 9pt; color: #909399; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .info-row { display: flex; gap: 6px; margin-bottom: 3px; }
+  .info-label { color: #606266; min-width: 60px; }
+  .info-value { font-weight: 500; }
+
+  /* ---- Tables ---- */
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 9pt; }
+  thead tr { background: #409eff; color: #fff; }
+  th { padding: 7px 8px; text-align: left; font-weight: 600; }
+  th.right, td.right { text-align: right; }
+  th.center, td.center { text-align: center; }
+  td { padding: 6px 8px; border-bottom: 1px solid #ebeef5; }
+  tbody tr:nth-child(even) { background: #f8faff; }
+  tbody tr:last-child td { border-bottom: 2px solid #409eff; }
+
+  /* Component type badge */
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 8pt; font-weight: 600; }
+  .badge-cpu  { background: #fef0f0; color: #f56c6c; }
+  .badge-ram  { background: #f0f9eb; color: #67c23a; }
+  .badge-disk { background: #f4f4f5; color: #606266; }
+  .badge-gpu  { background: #fdf6ec; color: #e6a23c; }
+  .badge-nic  { background: #ecf5ff; color: #409eff; }
+  .badge-raid { background: #ecf5ff; color: #409eff; }
+  .badge-psu  { background: #f0f9eb; color: #67c23a; }
+
+  /* ---- Financials ---- */
+  .financials-wrapper { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+  .financials-table { width: 320px; }
+  .financials-table td { border-bottom: 1px solid #ebeef5; }
+  .financials-table .total-row td { background: #409eff; color: #fff; font-size: 12pt; font-weight: 700; border-bottom: none; }
+  .financials-table .highlight-row td { background: #ecf5ff; font-weight: 600; }
+
+  /* ---- Validation ---- */
+  .validation-section { margin-bottom: 16px; }
+  .section-title { font-size: 10pt; font-weight: 700; color: #606266; padding: 6px 0; border-bottom: 1px solid #ebeef5; margin-bottom: 10px; }
+  .audit-grid { display: flex; gap: 12px; margin-bottom: 12px; }
+  .audit-box { flex: 1; background: #f8f9fa; border-radius: 6px; padding: 10px; text-align: center; }
+  .audit-val { font-size: 16pt; font-weight: 700; color: #303133; }
+  .audit-lbl { font-size: 8pt; color: #909399; }
+  .issue { padding: 5px 8px; border-radius: 4px; margin-bottom: 4px; font-size: 9pt; }
+  .issue-error   { background: #fff0f0; border-left: 3px solid #f56c6c; }
+  .issue-warning { background: #fffbe6; border-left: 3px solid #e6a23c; }
+  .issue-info    { background: #f4f4f5; border-left: 3px solid #909399; }
+  .issue-code    { font-weight: 700; margin-right: 6px; }
+  .issue-hint    { color: #909399; font-style: italic; }
+
+  /* ---- Footer ---- */
+  .doc-footer { border-top: 1px solid #ebeef5; padding-top: 8px; font-size: 8pt; color: #999; display: flex; justify-content: space-between; }
+
+  /* ---- Approval notice ---- */
+  .approval-notice { background: #fffbe6; border: 1px solid #e6a23c; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-size: 9pt; color: #876900; }
+  .locked-notice { background: #fff0f0; border: 1px solid #f56c6c; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-size: 9pt; color: #c0392b; }
+</style>
+</head>
+<body>
+
+<!-- ======================== HEADER ======================== -->
+<div class="header">
+  <div>
+    <div class="company-name">服务器整机选型报价系统</div>
+    <div style="color: #909399; font-size: 9pt; margin-top: 4px;">Server Configuration &amp; Quotation System</div>
+  </div>
+  <div>
+    <div class="doc-title">报 价 单</div>
+    <div class="doc-meta">单号：{{ quote_no }}</div>
+    <div class="doc-meta">生成：{{ generated_at[:10] if generated_at else '' }}</div>
+    <div class="doc-meta">有效期至：{{ valid_until[:10] if valid_until else '' }}</div>
+  </div>
+</div>
+
+<!-- ======================== CUSTOMER & PLATFORM ======================== -->
+<div class="info-grid">
+  <div class="info-block">
+    <h3>客户信息</h3>
+    <div class="info-row"><span class="info-label">客户名称</span><span class="info-value">{{ customer.name }}</span></div>
+    {% if customer.contact %}
+    <div class="info-row"><span class="info-label">联系方式</span><span class="info-value">{{ customer.contact }}</span></div>
+    {% endif %}
+    {% if customer.project %}
+    <div class="info-row"><span class="info-label">项目名称</span><span class="info-value">{{ customer.project }}</span></div>
+    {% endif %}
+  </div>
+  <div class="info-block">
+    <h3>平台信息</h3>
+    <div class="info-row"><span class="info-label">型号</span><span class="info-value">{{ platform.name }}</span></div>
+    <div class="info-row"><span class="info-label">规格</span><span class="info-value">{{ platform.form_factor }} / {{ platform.socket_type }}</span></div>
+    <div class="info-row"><span class="info-label">币种</span><span class="info-value">{{ currency }}</span></div>
+  </div>
+</div>
+
+<!-- Approval / Lock notices -->
+{% if financials.approval_required and financials.approval_status == 'PENDING' %}
+<div class="approval-notice">⚠ 此报价单毛利率低于底线，已提交审批，待管理员批准后方可执行。</div>
+{% endif %}
+
+<!-- ======================== LINE ITEMS ======================== -->
+<table>
+  <thead>
+    <tr>
+      <th class="center" style="width:36px">#</th>
+      <th style="width:60px">类型</th>
+      <th style="width:140px">SKU</th>
+      <th>型号</th>
+      <th class="center" style="width:45px">数量</th>
+      <th class="right" style="width:110px">单价 ({{ currency }})</th>
+      <th class="right" style="width:120px">小计 ({{ currency }})</th>
+      {% if show_cost %}
+      <th class="right" style="width:110px">成本</th>
+      <th class="right" style="width:75px">毛利率</th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in line_items %}
+    <tr>
+      <td class="center">{{ item.seq }}</td>
+      <td><span class="badge badge-{{ item.component_type | lower }}">{{ item.component_type }}</span></td>
+      <td style="font-family: monospace; font-size: 8pt;">{{ item.sku }}</td>
+      <td>{{ item.model }}</td>
+      <td class="center">{{ item.quantity }}</td>
+      <td class="right">{{ "{:,.2f}".format(item.unit_price | float) }}</td>
+      <td class="right">{{ "{:,.2f}".format(item.line_total | float) }}</td>
+      {% if show_cost %}
+      <td class="right">{{ "{:,.2f}".format(item.unit_cost | float) if item.unit_cost else '—' }}</td>
+      <td class="right">{{ "{:.1%}".format(item.margin_pct | float) if item.margin_pct else '—' }}</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- ======================== FINANCIALS ======================== -->
+<div class="financials-wrapper">
+  <table class="financials-table">
+    <tbody>
+      {% if show_cost and financials.subtotal_cost %}
+      <tr><td>合计成本</td><td class="right">{{ currency }} {{ "{:,.2f}".format(financials.subtotal_cost | float) }}</td></tr>
+      {% endif %}
+      <tr class="highlight-row"><td>合计报价</td><td class="right">{{ currency }} {{ "{:,.2f}".format(financials.subtotal_price | float) }}</td></tr>
+      {% if financials.discount_pct and financials.discount_pct != '0' and financials.discount_pct != '0.0000' %}
+      <tr><td>折扣</td><td class="right">{{ "{:.1%}".format(financials.discount_pct | float) }}</td></tr>
+      {% endif %}
+      <tr><td>税额 ({{ "{:.0%}".format(financials.subtotal_price | float * 0 + 0.13) }})</td><td class="right">{{ currency }} {{ "{:,.2f}".format(financials.tax_amount | float) }}</td></tr>
+      <tr class="total-row">
+        <td>含税总价</td>
+        <td class="right">{{ currency }} {{ "{:,.2f}".format(financials.grand_total | float) }}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ======================== VALIDATION REPORT ======================== -->
+<div class="validation-section">
+  <div class="section-title">硬件校验报告</div>
+
+  <div class="audit-grid">
+    <div class="audit-box">
+      <div class="audit-val">{{ validation_report.power_audit.total_tdp_watts }}</div>
+      <div class="audit-lbl">总 TDP (W)</div>
+    </div>
+    <div class="audit-box">
+      <div class="audit-val">{{ validation_report.power_audit.required_with_overhead_watts }}</div>
+      <div class="audit-lbl">含冗余 (W)</div>
+    </div>
+    <div class="audit-box">
+      <div class="audit-val">{{ validation_report.memory_topology.total_capacity_gb }}</div>
+      <div class="audit-lbl">内存容量 (GB)</div>
+    </div>
+    <div class="audit-box">
+      <div class="audit-val">{{ validation_report.memory_topology.efficiency_pct }}%</div>
+      <div class="audit-lbl">内存带宽效率</div>
+    </div>
+    <div class="audit-box">
+      <div class="audit-val" style="color: {% if validation_report.is_valid %}#67c23a{% else %}#f56c6c{% endif %}">
+        {% if validation_report.is_valid %}✓ 通过{% else %}✗ 异常{% endif %}
+      </div>
+      <div class="audit-lbl">校验结果</div>
+    </div>
+  </div>
+
+  {% if validation_report.issues %}
+  {% for issue in validation_report.issues %}
+  <div class="issue issue-{{ issue.severity | lower }}">
+    <span class="issue-code">[{{ issue.severity }}] {{ issue.code }}</span>{{ issue.message }}
+    {% if issue.suggestion %}<span class="issue-hint"> → {{ issue.suggestion }}</span>{% endif %}
+  </div>
+  {% endfor %}
+  {% else %}
+  <div style="color: #67c23a; font-size: 9pt;">✓ 所有校验项均通过，配置合规。</div>
+  {% endif %}
+</div>
+
+<!-- ======================== FOOTER ======================== -->
+<div class="doc-footer">
+  <span>本报价单由系统自动生成，仅供参考。价格有效期至 {{ valid_until[:10] if valid_until else 'N/A' }}。</span>
+  <span>Hash: {{ snapshot_hash[:12] if snapshot_hash else '' }}...</span>
+</div>
+
+</body>
+</html>

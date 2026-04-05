@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.api.v1 import platforms, components, validate, quotes, parse_nl, import_excel
+from app.api.v1 import platforms, components, validate, quotes, parse_nl, import_excel, export, auth
 
 app = FastAPI(
     title=settings.app_name,
@@ -34,6 +34,9 @@ app.include_router(validate.router, prefix=PREFIX)
 app.include_router(quotes.router, prefix=PREFIX)
 app.include_router(parse_nl.router, prefix=PREFIX)
 app.include_router(import_excel.router, prefix=PREFIX)
+# Export must be registered after quotes router (same /quotes prefix, different paths)
+app.include_router(export.router, prefix=PREFIX)
+app.include_router(auth.router, prefix=PREFIX)
 
 
 @app.get("/health")

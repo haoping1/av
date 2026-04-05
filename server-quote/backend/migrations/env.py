@@ -13,6 +13,7 @@ from app.models.base_platform import BasePlatform  # noqa
 from app.models.component import Component  # noqa
 from app.models.inventory import Inventory, PriceRule  # noqa
 from app.models.quote import Quote, QuoteLineItem, QuoteSnapshot  # noqa
+from app.models.user import User  # noqa
 
 config = context.config
 if config.config_file_name is not None:

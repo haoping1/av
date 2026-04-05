@@ -113,6 +113,10 @@ export const useConfiguratorStore = defineStore('configurator', () => {
   const nlLoading = ref(false)
   const nlAmbiguities: Ref<string[]> = ref([])
 
+  // Last submitted quote (for export buttons)
+  const lastQuoteId = ref<string | null>(null)
+  const lastQuoteNo = ref<string | null>(null)
+
   // --- Computed ---
   const totalTdp = computed(() =>
     lineItems.value.reduce((sum, li) => sum + li.component.tdp_watts * li.quantity, 0)
@@ -231,7 +235,8 @@ export const useConfiguratorStore = defineStore('configurator', () => {
   async function submitQuote(): Promise<{ quote_no: string; grand_total: number } | null> {
     if (!selectedPlatform.value || !customerName.value) return null
 
-    const { data } = await api.post('/api/v1/quotes', {
+    // Step 1: Create draft quote
+    const createRes = await api.post('/api/v1/quotes', {
       customer_name: customerName.value,
       customer_contact: customerContact.value || null,
       customer_project: customerProject.value || null,
@@ -239,12 +244,20 @@ export const useConfiguratorStore = defineStore('configurator', () => {
       line_items: lineItems.value.map(li => ({
         component_id: li.component.id,
         quantity: li.quantity,
-        unit_price: li.unit_price || li.unit_price,
+        unit_price: li.unit_price > 0 ? li.unit_price : 0.01,
         line_discount_pct: li.line_discount_pct,
       })),
     })
+    const quoteId: string = createRes.data.id
 
-    return { quote_no: data.quote_no, grand_total: grandTotal.value }
+    // Step 2: Submit → generate snapshot + pricing + validation
+    await api.post(`/api/v1/quotes/${quoteId}/submit`)
+
+    // Store for export buttons
+    lastQuoteId.value = quoteId
+    lastQuoteNo.value = createRes.data.quote_no
+
+    return { quote_no: createRes.data.quote_no, grand_total: grandTotal.value }
   }
 
   function getRowClass(sku: string): string {
@@ -260,6 +273,8 @@ export const useConfiguratorStore = defineStore('configurator', () => {
     selectedPlatform,
     lineItems,
     validationResult,
+    lastQuoteId,
+    lastQuoteNo,
     validationLoading,
     floorMarginPct,
     userMarginPct,
