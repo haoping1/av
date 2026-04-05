@@ -1,0 +1,55 @@
+/* Global styles — extends Element Plus theme */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  color: #303133;
+  background: #f0f2f5;
+}
+
+/* Validation row highlight classes (applied globally for el-table compatibility) */
+.row-error {
+  background: #fff0f0 !important;
+  border-left: 3px solid #f56c6c !important;
+}
+
+.row-warning {
+  background: #fffbe6 !important;
+  border-left: 3px solid #e6a23c !important;
+}
+
+/* Margin danger animation */
+.margin-danger {
+  color: #f56c6c;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0%   { opacity: 1; }
+  50%  { opacity: 0.4; }
+  100% { opacity: 1; }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+::-webkit-scrollbar-thumb {
+  background: #c0c4cc;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #909399;
+}
+</style>
