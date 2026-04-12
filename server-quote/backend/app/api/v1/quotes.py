@@ -14,17 +14,19 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.deps import get_current_user, get_tenant_id_from_user, require_role
 from app.core.pricing import PricingEngine, LineItem
 from app.core.validator import ServerValidator
 from app.models.base_platform import BasePlatform
 from app.models.component import Component
 from app.models.inventory import Inventory, PriceRule, ChannelType
 from app.models.quote import Quote, QuoteLineItem as QuoteLineItemModel, QuoteSnapshot, QuoteStatus
+from app.models.user import User, UserRole
 from app.schemas.common import QuoteCreate, QuoteOut, QuoteListItem, QuoteListOut, QuoteDetailOut
 from app.schemas.quote_snapshot import (
     QuoteSnapshotSchema, QuoteMeta, QuoteCustomer, QuotePlatform,
@@ -37,19 +39,6 @@ pricing_engine = PricingEngine()
 validator = ServerValidator()
 
 DB = Annotated[AsyncSession, Depends(get_db)]
-
-# Simplified auth: real impl would decode JWT; here we accept X-User-Role header
-def get_user_role(x_user_role: str = Header(default="sales")) -> str:
-    return x_user_role
-
-def get_user_id(x_user_id: str = Header(default=str(uuid.uuid4()))) -> str:
-    return x_user_id
-
-def get_tenant_id(x_tenant_id: str = Header(default=str(uuid.uuid4()))) -> uuid.UUID:
-    try:
-        return uuid.UUID(x_tenant_id)
-    except ValueError:
-        return uuid.uuid4()
 
 
 async def _next_quote_number(db: AsyncSession) -> str:
@@ -65,11 +54,12 @@ async def _next_quote_number(db: AsyncSession) -> str:
 @router.get("", response_model=QuoteListOut)
 async def list_quotes(
     db: DB,
-    tenant_id: uuid.UUID = Depends(get_tenant_id),
+    current_user: User = Depends(get_current_user),
     quote_status: Optional[str] = Query(default=None, alias="status"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ):
+    tenant_id = current_user.tenant_id
     """List quotes for the current tenant with pagination and optional status filter."""
     # Subquery: latest snapshot per quote
     latest_snap_sq = (
@@ -135,8 +125,7 @@ async def list_quotes(
 async def create_quote(
     payload: QuoteCreate,
     db: DB,
-    user_id: str = Depends(get_user_id),
-    tenant_id: uuid.UUID = Depends(get_tenant_id),
+    current_user: User = Depends(get_current_user),
 ):
     platform = await db.get(BasePlatform, payload.platform_id)
     if not platform:
@@ -145,8 +134,8 @@ async def create_quote(
     quote_no = await _next_quote_number(db)
     quote = Quote(
         quote_no=quote_no,
-        tenant_id=tenant_id,
-        created_by_user_id=uuid.UUID(user_id) if user_id else uuid.uuid4(),
+        tenant_id=current_user.tenant_id,
+        created_by_user_id=current_user.id,
         customer_name=payload.customer_name,
         customer_contact=payload.customer_contact,
         customer_project=payload.customer_project,
@@ -216,10 +205,10 @@ async def get_quote(quote_id: uuid.UUID, db: DB):
 async def submit_quote(
     quote_id: uuid.UUID,
     db: DB,
-    user_role: str = Depends(get_user_role),
-    user_id: str = Depends(get_user_id),
-    tenant_id: uuid.UUID = Depends(get_tenant_id),
+    current_user: User = Depends(get_current_user),
 ):
+    tenant_id = current_user.tenant_id
+    user_id = str(current_user.id)
     """
     Finalise the draft quote: run validation + pricing, create immutable snapshot.
     """
@@ -424,8 +413,9 @@ async def submit_quote(
 async def get_snapshot(
     quote_id: uuid.UUID,
     db: DB,
-    user_role: str = Depends(get_user_role),
+    current_user: User = Depends(get_current_user),
 ):
+    user_role = current_user.role.value
     """Return latest snapshot with role-based field redaction."""
     quote = await db.get(Quote, quote_id)
     if not quote:
@@ -461,12 +451,8 @@ async def get_snapshot(
 async def approve_quote(
     quote_id: uuid.UUID,
     db: DB,
-    user_role: str = Depends(get_user_role),
-    user_id: str = Depends(get_user_id),
+    current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.MANAGER)),
 ):
-    if user_role not in ("admin", "manager"):
-        raise HTTPException(status_code=403, detail="只有管理员或经理可以审批报价单")
-
     quote = await db.get(Quote, quote_id)
     if not quote:
         raise HTTPException(status_code=404, detail="报价单不存在")
@@ -481,12 +467,12 @@ async def approve_quote(
     )
     snapshot = snap_result.scalar_one_or_none()
     if snapshot:
-        snapshot.approved_by = uuid.UUID(user_id) if user_id else None
+        snapshot.approved_by = current_user.id
         snapshot.approved_at = datetime.now(timezone.utc)
         snapshot.pdf_locked = False
-        snapshot.configuration["audit"]["approved_by"] = user_id
+        snapshot.configuration["audit"]["approved_by"] = str(current_user.id)
 
     quote.status = QuoteStatus.APPROVED
     await db.commit()
 
-    return {"status": "APPROVED", "approved_by": user_id}
+    return {"status": "APPROVED", "approved_by": str(current_user.id)}

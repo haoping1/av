@@ -14,7 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.deps import get_current_user, require_role
 from app.models.base_platform import BasePlatform, FormFactor, SocketType, OOBType
+from app.models.user import User, UserRole
 from app.schemas.common import BasePlatformOut, BasePlatformCreate
 
 router = APIRouter(prefix="/platforms", tags=["platforms"])
@@ -23,7 +25,7 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 
 
 @router.get("", response_model=list[BasePlatformOut])
-async def list_platforms(db: DB):
+async def list_platforms(db: DB, _: User = Depends(get_current_user)):
     result = await db.execute(
         select(BasePlatform).where(BasePlatform.is_active.is_(True))
     )
@@ -31,7 +33,7 @@ async def list_platforms(db: DB):
 
 
 @router.get("/{platform_id}", response_model=BasePlatformOut)
-async def get_platform(platform_id: uuid.UUID, db: DB):
+async def get_platform(platform_id: uuid.UUID, db: DB, _: User = Depends(get_current_user)):
     result = await db.execute(
         select(BasePlatform).where(BasePlatform.id == platform_id)
     )
@@ -42,7 +44,11 @@ async def get_platform(platform_id: uuid.UUID, db: DB):
 
 
 @router.post("", response_model=BasePlatformOut, status_code=status.HTTP_201_CREATED)
-async def create_platform(payload: BasePlatformCreate, db: DB):
+async def create_platform(
+    payload: BasePlatformCreate,
+    db: DB,
+    _: User = Depends(require_role(UserRole.ADMIN)),
+):
     platform = BasePlatform(
         **payload.model_dump(),
         form_factor=FormFactor(payload.form_factor),

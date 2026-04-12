@@ -11,8 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.deps import get_current_user
 from app.core.llm_parser import NLConfigParser
 from app.models.component import Component
+from app.models.user import User
 from app.schemas.common import ParseNLRequest, ParseNLResponse
 
 router = APIRouter(prefix="/parse-nl", tags=["nlp"])
@@ -36,6 +38,7 @@ def get_parser() -> NLConfigParser:
 async def parse_natural_language(
     payload: ParseNLRequest,
     db: DB,
+    _: User = Depends(get_current_user),
 ):
     parser = get_parser()
 

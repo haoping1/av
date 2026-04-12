@@ -14,7 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.deps import get_current_user, require_role
 from app.models.component import Component, ComponentType
+from app.models.user import User, UserRole
 from app.schemas.common import ComponentOut, ComponentCreate
 
 router = APIRouter(prefix="/components", tags=["components"])
@@ -25,6 +27,7 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 @router.get("", response_model=list[ComponentOut])
 async def list_components(
     db: DB,
+    _: User = Depends(get_current_user),
     component_type: Optional[str] = Query(default=None),
     platform_id: Optional[uuid.UUID] = Query(default=None),
     skip: int = 0,
@@ -52,7 +55,7 @@ async def list_components(
 
 
 @router.get("/{component_id}", response_model=ComponentOut)
-async def get_component(component_id: uuid.UUID, db: DB):
+async def get_component(component_id: uuid.UUID, db: DB, _: User = Depends(get_current_user)):
     comp = await db.get(Component, component_id)
     if not comp:
         raise HTTPException(status_code=404, detail="组件不存在")
@@ -60,7 +63,11 @@ async def get_component(component_id: uuid.UUID, db: DB):
 
 
 @router.post("", response_model=ComponentOut, status_code=status.HTTP_201_CREATED)
-async def create_component(payload: ComponentCreate, db: DB):
+async def create_component(
+    payload: ComponentCreate,
+    db: DB,
+    _: User = Depends(require_role(UserRole.ADMIN)),
+):
     try:
         ctype = ComponentType(payload.component_type.upper())
     except ValueError:

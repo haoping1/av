@@ -11,9 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.deps import get_current_user
 from app.core.validator import ServerValidator
 from app.models.base_platform import BasePlatform
 from app.models.component import Component
+from app.models.user import User
 from app.schemas.common import ValidateRequest, ValidateResponse
 
 router = APIRouter(prefix="/validate", tags=["validate"])
@@ -23,7 +25,11 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 
 
 @router.post("", response_model=ValidateResponse)
-async def validate_configuration(payload: ValidateRequest, db: DB):
+async def validate_configuration(
+    payload: ValidateRequest,
+    db: DB,
+    _: User = Depends(get_current_user),
+):
     # Load platform
     platform = await db.get(BasePlatform, payload.platform_id)
     if not platform:

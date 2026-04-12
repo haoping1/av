@@ -3,13 +3,14 @@ POST /api/v1/import/excel — bulk inventory import from Excel.
 """
 from __future__ import annotations
 
-import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.deps import require_role
+from app.models.user import User, UserRole
 from app.services.import_service import ExcelImportService
 from app.schemas.common import ImportResultOut
 
@@ -23,17 +24,12 @@ _service = ExcelImportService()
 async def import_excel(
     file: UploadFile = File(...),
     dry_run: bool = Form(default=True),
-    tenant_id: str = Form(default=str(uuid.uuid4())),
     db: DB = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.ADMIN)),
 ):
-    try:
-        tid = uuid.UUID(tenant_id)
-    except ValueError:
-        tid = uuid.uuid4()
-
     result = await _service.import_from_excel(
         file=file,
-        tenant_id=tid,
+        tenant_id=current_user.tenant_id,
         db=db,
         dry_run=dry_run,
     )
