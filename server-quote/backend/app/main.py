@@ -3,10 +3,12 @@ FastAPI application entry point.
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.deps import require_role
+from app.models.user import UserRole
 from app.api.v1 import platforms, components, validate, quotes, parse_nl, import_excel, export, auth
 
 app = FastAPI(
@@ -42,3 +44,30 @@ app.include_router(auth.router, prefix=PREFIX)
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": settings.app_name}
+
+
+@app.post("/api/v1/admin/seed", tags=["admin"])
+async def run_seed(_=Depends(require_role(UserRole.ADMIN))):
+    """
+    Populate demo data (platforms, components, inventory, price rules, users).
+    Idempotent — safe to call multiple times. Admin-only.
+    Only available when DEBUG=true.
+    """
+    if not settings.debug:
+        raise HTTPException(status_code=403, detail="Seed endpoint only available in DEBUG mode")
+
+    from app.core.database import AsyncSessionLocal
+    from app.seeds.platforms import seed_platforms
+    from app.seeds.components import seed_components
+    from app.seeds.inventory import seed_inventory
+    from app.seeds.price_rules import seed_price_rules
+    from app.seeds.seed import seed_users
+
+    async with AsyncSessionLocal() as db:
+        platform_ids = await seed_platforms(db)
+        sku_to_id = await seed_components(db, platform_ids)
+        await seed_inventory(db, sku_to_id)
+        await seed_price_rules(db, sku_to_id)
+        await seed_users(db)
+
+    return {"status": "ok", "message": "Seed data applied successfully"}

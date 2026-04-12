@@ -19,7 +19,7 @@ from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, get_tenant_id_from_user, require_role
+from app.core.deps import get_current_user, require_role
 from app.core.pricing import PricingEngine, LineItem
 from app.core.validator import ServerValidator
 from app.models.base_platform import BasePlatform
@@ -162,9 +162,13 @@ async def create_quote(
 
 
 @router.get("/{quote_id}", response_model=QuoteDetailOut)
-async def get_quote(quote_id: uuid.UUID, db: DB):
+async def get_quote(
+    quote_id: uuid.UUID,
+    db: DB,
+    current_user: User = Depends(get_current_user),
+):
     quote = await db.get(Quote, quote_id)
-    if not quote:
+    if not quote or quote.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=404, detail="报价单不存在")
 
     # Fetch latest snapshot
@@ -207,13 +211,11 @@ async def submit_quote(
     db: DB,
     current_user: User = Depends(get_current_user),
 ):
+    """Finalise the draft quote: run validation + pricing, create immutable snapshot."""
     tenant_id = current_user.tenant_id
     user_id = str(current_user.id)
-    """
-    Finalise the draft quote: run validation + pricing, create immutable snapshot.
-    """
     quote = await db.get(Quote, quote_id)
-    if not quote:
+    if not quote or quote.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail="报价单不存在")
     if quote.status not in (QuoteStatus.DRAFT,):
         raise HTTPException(status_code=400, detail="只有草稿状态的报价单可以提交")
@@ -415,10 +417,10 @@ async def get_snapshot(
     db: DB,
     current_user: User = Depends(get_current_user),
 ):
-    user_role = current_user.role.value
     """Return latest snapshot with role-based field redaction."""
+    user_role = current_user.role.value
     quote = await db.get(Quote, quote_id)
-    if not quote:
+    if not quote or quote.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=404, detail="报价单不存在")
 
     snap_result = await db.execute(
@@ -454,7 +456,7 @@ async def approve_quote(
     current_user: User = Depends(require_role(UserRole.ADMIN, UserRole.MANAGER)),
 ):
     quote = await db.get(Quote, quote_id)
-    if not quote:
+    if not quote or quote.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=404, detail="报价单不存在")
     if quote.status != QuoteStatus.PENDING_APPROVAL:
         raise HTTPException(status_code=400, detail="只有待审批状态的报价单可以审批")

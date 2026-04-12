@@ -37,7 +37,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/server_quote
       REDIS_URL: redis://redis:6379/0
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      DEBUG: "false"
+      SECRET_KEY: ${SECRET_KEY:-changeme-insecure-dev-key-do-not-use-in-prod}
+      DEBUG: ${DEBUG:-true}
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,7 +47,9 @@ services:
     volumes:
       - ./backend:/app
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      sh -c "alembic upgrade head &&
+             python -m app.seeds.seed &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   frontend:
     build:
