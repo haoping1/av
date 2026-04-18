@@ -2,6 +2,7 @@ import uuid
 import enum
 import hashlib
 import json
+from copy import deepcopy
 from datetime import datetime
 from decimal import Decimal
 from typing import Optional, TYPE_CHECKING
@@ -156,8 +157,20 @@ class QuoteSnapshot(Base, TimestampMixin):
     quote: Mapped["Quote"] = relationship("Quote", back_populates="snapshots")
 
     @staticmethod
+    def canonicalize_configuration(configuration: dict) -> dict:
+        """
+        Return a canonical hash payload by excluding meta.snapshot_hash.
+        """
+        payload = deepcopy(configuration)
+        meta = payload.get("meta")
+        if isinstance(meta, dict):
+            meta.pop("snapshot_hash", None)
+        return payload
+
+    @staticmethod
     def compute_hash(configuration: dict) -> str:
-        payload = json.dumps(configuration, sort_keys=True, default=str)
+        canonical = QuoteSnapshot.canonicalize_configuration(configuration)
+        payload = json.dumps(canonical, sort_keys=True, default=str)
         return hashlib.sha256(payload.encode()).hexdigest()
 
     def verify_hash(self) -> bool:

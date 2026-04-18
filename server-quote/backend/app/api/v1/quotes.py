@@ -15,7 +15,7 @@ from decimal import Decimal
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, cast, Integer, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -44,11 +44,17 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 async def _next_quote_number(db: AsyncSession) -> str:
     now = datetime.now(timezone.utc)
     prefix = f"Q-{now.strftime('%Y%m')}"
-    result = await db.execute(
-        select(func.count(Quote.id)).where(Quote.quote_no.like(f"{prefix}%"))
+    # Serialize per-month sequence generation to avoid duplicate quote_no
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+        {"lock_key": f"quote_no:{prefix}"},
     )
-    count = result.scalar_one()
-    return f"{prefix}-{count + 1:05d}"
+    result = await db.execute(
+        select(func.max(cast(func.right(Quote.quote_no, 5), Integer)))
+        .where(Quote.quote_no.like(f"{prefix}-%"))
+    )
+    max_sequence = result.scalar_one()
+    return f"{prefix}-{(max_sequence or 0) + 1:05d}"
 
 
 @router.get("", response_model=QuoteListOut)
