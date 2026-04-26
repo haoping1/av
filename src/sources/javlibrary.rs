@@ -77,6 +77,11 @@ pub async fn fetch_detail_from_javlibrary(code: &str) -> Result<Option<AvDetail>
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>();
 
+    let director = doc
+        .select(&Selector::parse("#video_director .text a").unwrap())
+        .next()
+        .map(|n| n.text().collect::<String>().trim().to_string());
+
     let studio = doc
         .select(&Selector::parse("#video_maker .text a").unwrap())
         .next()
@@ -117,7 +122,7 @@ pub async fn fetch_detail_from_javlibrary(code: &str) -> Result<Option<AvDetail>
         cover_url,
         plot: None,
         duration_minutes,
-        director: None,
+        director,
         studio,
         label,
         series,

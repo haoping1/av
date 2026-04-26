@@ -271,8 +271,8 @@ pub fn print_detail_human(detail: &AvDetail) {
             println!("  {}. {}", i + 1, url);
         }
     }
-    if !detail.magnets.is_empty() {
-        println!("磁力： 共{}条", detail.magnets.len());
+    if !detail.magnet_infos.is_empty() {
+        println!("磁力： 共{}条", detail.magnet_infos.len());
         for (i, m) in detail.magnet_infos.iter().take(5).enumerate() {
             let mut line = format!("  {}. {}", i + 1, m.url);
             if let Some(name) = &m.name { line.push_str(&format!("\n     {}", name)); }
@@ -281,8 +281,13 @@ pub fn print_detail_human(detail: &AvDetail) {
             if let Some(codec) = &m.codec { line.push_str(&format!(" | {}", codec)); }
             if let Some(b) = m.avg_bitrate_mbps { line.push_str(&format!(" | ~{:.2} Mbps", b)); }
             if let Some(s) = m.seeders { line.push_str(&format!(" | S:{}", s)); }
-            if let Some(lc) = m.leechers { line.push_str(&format!(" L:{}", lc)); }
+            if let Some(lc) = m.leechers { line.push_str(&format!(" | L:{}", lc)); }
             println!("{}", line);
+        }
+    } else if !detail.magnets.is_empty() {
+        println!("磁力： 共{}条", detail.magnets.len());
+        for (i, m) in detail.magnets.iter().take(5).enumerate() {
+            println!("  {}. {}", i + 1, m);
         }
     }
 }
